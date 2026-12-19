@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --background: 222 30% 7%;
+    --foreground: 218 27% 92%;
+    --card: 222 26% 10.5%;
+    --elevated: 222 24% 14%;
+    --muted: 222 22% 16%;
+    --muted-foreground: 219 14% 64%;
+    --border: 222 20% 20%;
+    --primary: 169 68% 54%;
+    --primary-foreground: 222 40% 8%;
+    --destructive: 0 75% 66%;
+    --warning: 38 92% 60%;
+    --info: 213 90% 68%;
+    --success: 152 60% 52%;
+    --twk: 213 90% 68%;
+    --tiu: 169 68% 54%;
+    --tkp: 38 92% 60%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: 'tnum' 1, 'cv11' 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
