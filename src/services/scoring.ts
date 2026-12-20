@@ -2,8 +2,9 @@ import { SKD } from '@/constants/config';
 import type { Category, TryoutRecord } from '@/types';
 
 export type Verdict = 'lulus' | 'belum' | 'unknown';
+export type ComponentStatus = 'kosong' | 'di-bawah-ambang' | 'di-atas-ambang' | 'capai-target';
 
-export function componentScore(t: TryoutRecord, c: Category): number | null {
+export function componentScore(t: Pick<TryoutRecord, 'twkScore' | 'tiuScore' | 'tkpScore'>, c: Category): number | null {
   return c === 'TWK' ? t.twkScore : c === 'TIU' ? t.tiuScore : t.tkpScore;
 }
 
@@ -12,23 +13,42 @@ export function passesComponent(score: number | null, c: Category): Verdict {
   return score >= SKD.components[c].passingGrade ? 'lulus' : 'belum';
 }
 
-/** Lulus ambang batas kebutuhan umum bila ketiga komponen ≥ PG. */
-export function verdict(t: TryoutRecord): Verdict {
+/** Status per komponen: kosong, di bawah ambang, di atas ambang, atau mencapai target aman. */
+export function componentStatus(score: number | null, c: Category): ComponentStatus {
+  if (score === null) return 'kosong';
+  const cfg = SKD.components[c];
+  if (score < cfg.passingGrade) return 'di-bawah-ambang';
+  return score >= cfg.target ? 'capai-target' : 'di-atas-ambang';
+}
+
+/** Lulus ambang batas kebutuhan umum hanya bila ketiga komponen terisi dan masing-masing ≥ PG. */
+export function verdict(t: Pick<TryoutRecord, 'twkScore' | 'tiuScore' | 'tkpScore'>): Verdict {
   const parts = (['TWK', 'TIU', 'TKP'] as Category[]).map((c) => passesComponent(componentScore(t, c), c));
   if (parts.includes('unknown')) return 'unknown';
   return parts.every((p) => p === 'lulus') ? 'lulus' : 'belum';
 }
 
-export function totalOf(t: TryoutRecord): number | null {
-  if (t.totalScore !== null) return t.totalScore;
+/** Total hanya dihitung bila ketiga komponen terisi. */
+export function totalOf(t: Pick<TryoutRecord, 'twkScore' | 'tiuScore' | 'tkpScore'>): number | null {
   if (t.twkScore === null || t.tiuScore === null || t.tkpScore === null) return null;
   return t.twkScore + t.tiuScore + t.tkpScore;
 }
 
-/** Tryout lengkap (ketiga komponen terisi) terakhir; urutan array = urutan input. */
+/** Urutan kronologis: tanpa tanggal lebih dulu (baseline), lalu tanggal naik, lalu waktu input. */
+export function sortTryouts(list: TryoutRecord[]): TryoutRecord[] {
+  return [...list].sort((a, b) => {
+    const da = a.date ?? '';
+    const db = b.date ?? '';
+    if (da !== db) return da < db ? -1 : 1;
+    return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+  });
+}
+
+/** Tryout lengkap (ketiga komponen terisi) paling akhir secara kronologis. */
 export function latestFullTryout(list: TryoutRecord[]): TryoutRecord | null {
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (totalOf(list[i]) !== null) return list[i];
+  const sorted = sortTryouts(list);
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (totalOf(sorted[i]) !== null) return sorted[i];
   }
   return null;
 }

@@ -51,3 +51,15 @@ const weekdayFmt = new Intl.DateTimeFormat('id-ID', { weekday: 'short' });
 export const formatShort = (d: Date) => dateFmt.format(d);
 export const formatLong = (d: Date) => dateLongFmt.format(d);
 export const formatWeekday = (d: Date) => weekdayFmt.format(d);
+
+// ---- Zona waktu Asia/Jakarta ----
+const jakartaFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Kunci tanggal (YYYY-MM-DD) menurut Asia/Jakarta, apa pun zona waktu perangkat. */
+export const jakartaKey = (now: Date = new Date()) => jakartaFmt.format(now);
+export const todayKey = () => jakartaKey();
+/** Date lokal pukul 00.00 untuk tanggal Jakarta hari ini (aman dipakai dengan fungsi tanggal lain). */
+export const todayDate = () => parseKey(todayKey());
+
+const dateYearFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+export const formatKey = (key: string) => dateYearFmt.format(parseKey(key));

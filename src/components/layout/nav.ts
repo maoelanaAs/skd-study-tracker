@@ -1,5 +1,5 @@
 import {
-  BarChart3, BookOpenCheck, CalendarDays, ClipboardList, FileWarning, Layers, LayoutDashboard, Map, MoonStar, Settings,
+  BarChart3, BookOpenCheck, CalendarDays, ClipboardList, FileWarning, Layers, LayoutDashboard, ListChecks, Map, MoonStar, Settings,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -15,6 +15,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, pinned: true },
   { to: '/jadwal', label: 'Jadwal', icon: CalendarDays, pinned: true },
   { to: '/roadmap', label: 'Roadmap', icon: Map, pinned: false },
+  { to: '/checklist', label: 'Checklist', icon: ListChecks, pinned: false },
   { to: '/drilling', label: 'Drilling', icon: BookOpenCheck, pinned: true },
   { to: '/tryout', label: 'Tryout', icon: ClipboardList, pinned: true },
   { to: '/error-log', label: 'Error Log', icon: FileWarning, pinned: false },

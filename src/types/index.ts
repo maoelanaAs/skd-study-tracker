@@ -26,49 +26,93 @@ export interface Submateri {
 
 export type WeeklyCategory = 'DRILLING' | 'TO' | 'ADMIN' | 'REVIEW' | 'SLEEP';
 
+/** Definisi tugas roadmap bawaan (konstanta, bukan record database). */
 export interface WeeklyTask {
   id: string;
   week: number; // 0 = Persiapan Awal, 1..6
   title: string;
   category: WeeklyCategory;
   note?: string;
+  /** Penempatan pekan adalah inferensi dari urutan slot SKPL, bukan ketentuan eksplisit. */
+  inferred?: boolean;
+}
+
+/** Semua record yang disimpan memiliki cap waktu ISO-8601 (UTC). */
+export interface Timestamps {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DayPlanRow {
+  date: string; // YYYY-MM-DD (kunci)
+  dayType: DayType;
+  updatedAt: string;
+}
+
+export interface ChecklistDay {
+  date: string; // YYYY-MM-DD (kunci)
+  checks: Record<string, boolean>;
+  updatedAt: string;
+}
+
+export interface RoadmapTask extends Timestamps {
+  id: string;
+  week: number;
+  title: string;
+  category: WeeklyCategory;
+  note?: string;
+  done: boolean;
+  completedAt: string | null;
+  origin: 'seed' | 'custom';
+  inferred?: boolean;
 }
 
 export type EvalType = 'TO_FULL' | 'SIMULASI_MANDIRI' | 'CAT_BKN';
 export type PackageSlot = 'TO_1' | 'TO_1_REPEAT' | 'TO_2' | 'TO_3' | 'SIM_M1' | 'SIM_M4' | 'OTHER';
+export type TryoutSource = 'AL_FAIZ' | 'CAT_BKN' | 'LAINNYA';
 
-export interface TryoutRecord {
+export interface TryoutRecord extends Timestamps {
   id: string;
   title: string;
   evalType: EvalType;
   packageSlot: PackageSlot;
+  source: TryoutSource;
   /** YYYY-MM-DD; null bila tanggal belum diketahui (tidak dikarang). */
   date: string | null;
   twkScore: number | null;
-  twkCorrect: number | null;
+  twkCorrect?: number | null;
   tiuScore: number | null;
-  tiuCorrect: number | null;
+  tiuCorrect?: number | null;
   tkpScore: number | null;
-  totalScore: number | null;
   executionOrder?: string;
   remainingMinutes?: number;
-  weakestNotes?: string;
+  notes?: string;
 }
 
-// Tipe di bawah dipersiapkan untuk Fase 2 (belum ada UI penginputan).
-export interface DrillingLog {
+/** Satu sesi = satu subtes. submateriId null = sesi campuran (tidak masuk penilaian per submateri). */
+export interface DrillingSession extends Timestamps {
   id: string;
   date: string;
-  slot: 'ISHOMA' | 'SORE' | 'JUMAT' | 'WEEKEND';
-  submateriIds: string[];
-  source: 'BANK_SOAL_ALFAIZ' | 'CAT_BKN' | 'LAINNYA';
-  timerMode: 'OVERALL' | 'PER_QUESTION';
+  category: Category;
+  submateriId: string | null;
   totalQuestions: number;
   correctCount: number;
+  wrongCount: number;
+  blankCount: number;
   durationMinutes: number;
   notes?: string;
 }
 
+/** Tanggal = tanggal malam mulai tidur (zona Asia/Jakarta). Waktu berformat HH:mm. */
+export interface SleepLog extends Timestamps {
+  id: string;
+  date: string;
+  sleepTime: string;
+  wakeTime: string;
+  notes?: string;
+}
+
+// Disiapkan untuk Fase 3 (belum ada UI penginputan).
 export interface ErrorLogEntry {
   id: string;
   createdAt: string;
@@ -82,22 +126,26 @@ export interface ErrorLogEntry {
   lastReviewedAt?: string;
 }
 
-export interface SleepLog {
-  date: string;
-  weekNumber: number;
-  sleepTime: string;
-  wakeTime: string;
-  durationHours: number;
-  isOnTarget: boolean;
+/** Bentuk baris tabel (sama dengan tabel Dexie dan format cadangan). */
+export interface Snapshot {
+  dayPlans: DayPlanRow[];
+  checklists: ChecklistDay[];
+  tasks: RoadmapTask[];
+  drillings: DrillingSession[];
+  tryouts: TryoutRecord[];
+  sleeps: SleepLog[];
+  errors: ErrorLogEntry[];
 }
 
+/** Bentuk yang dipakai UI (dayPlans dan checklists berupa peta untuk akses cepat). */
 export interface AppData {
-  version: 1;
-  dayTypes: Record<string, DayType>;
-  checks: Record<string, Record<string, boolean>>;
-  weeklyDone: Record<string, boolean>;
+  dayPlans: Record<string, DayType>;
+  checklists: Record<string, ChecklistDay>;
+  tasks: RoadmapTask[];
+  drillings: DrillingSession[];
   tryouts: TryoutRecord[];
-  drillings: DrillingLog[];
-  errors: ErrorLogEntry[];
   sleeps: SleepLog[];
+  errors: ErrorLogEntry[];
 }
+
+export type TableName = keyof Snapshot;

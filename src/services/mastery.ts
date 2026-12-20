@@ -1,32 +1,45 @@
 import { SUBMATERI } from '@/constants/submateri';
-import type { DrillingLog, Submateri } from '@/types';
+import type { DrillingSession, Submateri } from '@/types';
+import { MIN_QUESTIONS_FOR_MASTERY, summarize } from './drilling';
+
+export type MasteryStatus = 'belum-ada' | 'kurang-data' | 'dinilai';
 
 export interface MasteryRow {
   submateri: Submateri;
   sessions: number;
   questions: number;
   correct: number;
-  /** Persen 0–100; null bila belum ada data. */
+  status: MasteryStatus;
+  /** Persen 0–100. null bila belum dinilai: data kosong atau < 10 soal (bukan 0%). */
   accuracy: number | null;
+  avgSeconds: number | null;
 }
 
 /**
- * Akurasi per submateri. Sesi multi-submateri tidak memisahkan hasil per submateri,
- * sehingga hasil sesi dihitung untuk setiap submateri yang ditandai (diasumsikan proporsional).
+ * Penguasaan per submateri hanya dari sesi yang memilih tepat satu submateri.
+ * Sesi campuran (submateriId null) tidak pernah dibagi ke submateri mana pun.
  */
-export function computeMastery(logs: DrillingLog[]): MasteryRow[] {
+export function computeMastery(sessions: DrillingSession[]): MasteryRow[] {
   return SUBMATERI.map((s) => {
-    const related = logs.filter((l) => l.submateriIds.includes(s.id));
-    const questions = related.reduce((n, l) => n + l.totalQuestions, 0);
-    const correct = related.reduce((n, l) => n + l.correctCount, 0);
-    return { submateri: s, sessions: related.length, questions, correct, accuracy: questions > 0 ? (correct / questions) * 100 : null };
+    const own = sessions.filter((x) => x.submateriId === s.id);
+    const sum = summarize(own);
+    const status: MasteryStatus = sum.questions === 0 ? 'belum-ada' : sum.questions < MIN_QUESTIONS_FOR_MASTERY ? 'kurang-data' : 'dinilai';
+    return {
+      submateri: s,
+      sessions: sum.sessions,
+      questions: sum.questions,
+      correct: sum.correct,
+      status,
+      accuracy: status === 'dinilai' ? sum.accuracy : null,
+      avgSeconds: sum.avgSeconds,
+    };
   });
 }
 
-export function weakestSubmateri(logs: DrillingLog[], n: number) {
-  return computeMastery(logs)
-    .filter((r): r is MasteryRow & { accuracy: number } => r.accuracy !== null)
+export function weakestSubmateri(sessions: DrillingSession[], n: number) {
+  return computeMastery(sessions)
+    .filter((r): r is MasteryRow & { accuracy: number } => r.status === 'dinilai' && r.accuracy !== null)
     .sort((a, b) => a.accuracy - b.accuracy)
     .slice(0, n)
-    .map((r) => ({ submateri: r.submateri, accuracy: r.accuracy }));
+    .map((r) => ({ submateri: r.submateri, accuracy: r.accuracy, questions: r.questions }));
 }

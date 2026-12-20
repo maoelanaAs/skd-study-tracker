@@ -10,13 +10,15 @@ import { ScoreChart } from '@/components/common/ScoreChart';
 import { PageHeader } from '@/components/common/PageHeader';
 import { PROGRAM, SKD } from '@/constants/config';
 import { DAY_TYPE_LABEL, getChecklistTemplate } from '@/constants/schedule';
-import { ROADMAP } from '@/constants/roadmap';
 import { SLEEP_TARGETS } from '@/constants/sleep';
 import { SUBMATERI } from '@/constants/submateri';
-import { daysUntilExam, formatLong, getWeekInfo, toKey } from '@/services/dates';
+import { daysUntilExam, formatKey, formatLong, getWeekInfo } from '@/services/dates';
 import { dayTypeFor } from '@/services/planner';
 import { latestFullTryout, totalOf, verdict } from '@/services/scoring';
 import { weakestSubmateri } from '@/services/mastery';
+import { accuracyOf, FAST_SECONDS_PER_QUESTION, isFastSession, secondsPerQuestion, summarize } from '@/services/drilling';
+import { evaluateSleep, formatDuration, weeklySleepStats } from '@/services/sleep';
+import { useToday } from '@/hooks/useToday';
 import { cn } from '@/lib/utils';
 import { useAppState } from '@/store/AppState';
 
@@ -24,22 +26,24 @@ const SEGMENTS = [0, 1, 2, 3, 4, 5, 6];
 
 export default function DashboardPage() {
   const { data, toggleCheck } = useAppState();
-  const today = useMemo(() => new Date(), []);
+  const { key, date: today } = useToday();
   const info = getWeekInfo(today);
   const days = daysUntilExam(today);
-  const key = toKey(today);
   const dayType = dayTypeFor(data, today);
   const template = getChecklistTemplate(dayType);
-  const checks = data.checks[key] ?? {};
+  const checks = data.checklists[key]?.checks ?? {};
   const done = template.filter((i) => checks[i.id]).length;
   const latest = latestFullTryout(data.tryouts);
   const latestVerdict = latest ? verdict(latest) : 'unknown';
-  const roadmapDone = ROADMAP.filter((t) => data.weeklyDone[t.id]).length;
-  const roadmapPct = (roadmapDone / ROADMAP.length) * 100;
+  const roadmapDone = data.tasks.filter((t) => t.done).length;
+  const roadmapPct = data.tasks.length ? (roadmapDone / data.tasks.length) * 100 : 0;
   const sleepTarget = SLEEP_TARGETS.find((s) => s.week === info.week);
-  const sleepThisWeek = data.sleeps.filter((s) => s.weekNumber === info.week);
-  const recentDrills = [...data.drillings].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
-  const weakest = weakestSubmateri(data.drillings, 3);
+  const sleepWeek = useMemo(() => weeklySleepStats(data.sleeps).find((w) => w.week === info.week), [data.sleeps, info.week]);
+  const lastSleep = useMemo(() => [...data.sleeps].sort((a, b) => (a.date < b.date ? 1 : -1))[0], [data.sleeps]);
+  const lastSleepEval = lastSleep ? evaluateSleep(lastSleep) : null;
+  const recentDrills = useMemo(() => [...data.drillings].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1)).slice(0, 3), [data.drillings]);
+  const drillSummary = useMemo(() => summarize(data.drillings), [data.drillings]);
+  const weakest = useMemo(() => weakestSubmateri(data.drillings, 3), [data.drillings]);
 
   return (
     <>
@@ -88,7 +92,7 @@ export default function DashboardPage() {
             <div>
               <div className="mb-1 flex justify-between text-sm">
                 <span className="text-muted-foreground">Roadmap</span>
-                <span className="tabular-nums">{roadmapDone}/{ROADMAP.length} tugas</span>
+                <span className="tabular-nums">{roadmapDone}/{data.tasks.length} tugas</span>
               </div>
               <Progress value={roadmapPct} label="Progres roadmap 6 minggu" />
             </div>
@@ -101,7 +105,7 @@ export default function DashboardPage() {
           <CardHeader>
             <div>
               <CardTitle>Skor tryout terakhir</CardTitle>
-              <CardDescription>{latest ? latest.title : 'Belum ada tryout'}</CardDescription>
+              <CardDescription>{latest ? `${latest.title}${latest.date ? ` · ${formatKey(latest.date)}` : ''}` : 'Belum ada tryout lengkap'}</CardDescription>
             </div>
             {latest && (
               <Badge variant={latestVerdict === 'lulus' ? 'success' : latestVerdict === 'belum' ? 'destructive' : 'default'}>
@@ -121,7 +125,7 @@ export default function DashboardPage() {
                 </p>
               </>
             ) : (
-              <EmptyState icon={Gauge} title="Belum ada skor" description="Skor tryout akan tampil di sini setelah dicatat." />
+              <EmptyState icon={Gauge} title="Belum ada skor" description="Skor tryout akan tampil di sini setelah dicatat di halaman Tryout." />
             )}
             <p className="text-xs text-muted-foreground">Garis merah menandai ambang batas, garis hijau menandai target aman.</p>
           </CardContent>
@@ -158,7 +162,10 @@ export default function DashboardPage() {
                 );
               })}
             </ul>
-            <Link to="/jadwal" className="mt-3 inline-block text-sm text-primary hover:underline">Ubah tipe hari di Jadwal</Link>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <Link to="/checklist" className="text-primary hover:underline">Riwayat checklist</Link>
+              <Link to="/jadwal" className="text-primary hover:underline">Ubah tipe hari</Link>
+            </div>
           </CardContent>
         </Card>
 
@@ -171,7 +178,7 @@ export default function DashboardPage() {
             <TrendingUp className="h-5 w-5 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardContent>
-            {latest ? <ScoreChart tryouts={data.tryouts} /> : <EmptyState icon={TrendingUp} title="Belum ada data" description="Grafik muncul setelah ada tryout yang tercatat." />}
+            {latest ? <ScoreChart tryouts={data.tryouts} /> : <EmptyState icon={TrendingUp} title="Belum ada data" description="Grafik muncul setelah ada tryout lengkap yang tercatat." />}
           </CardContent>
         </Card>
 
@@ -184,11 +191,15 @@ export default function DashboardPage() {
             <MoonStar className="h-5 w-5 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardContent>
-            {sleepThisWeek.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Belum ada catatan tidur pekan ini. Pencatatan harian tersedia di fase berikutnya.</p>
+            {sleepWeek ? (
+              <div className="space-y-1 text-sm tabular-nums">
+                <p>Rata-rata <span className="font-semibold">{formatDuration(sleepWeek.avgMinutes)}</span> dari {sleepWeek.nights} malam tercatat</p>
+                {sleepWeek.targetNights > 0 && <p className="text-muted-foreground">{sleepWeek.onTarget} dari {sleepWeek.targetNights} malam sesuai target jam tidur</p>}
+              </div>
             ) : (
-              <p className="text-sm tabular-nums">{sleepThisWeek.filter((s) => s.isOnTarget).length} dari {sleepThisWeek.length} malam sesuai target</p>
+              <p className="text-sm text-muted-foreground">Belum ada catatan tidur pekan ini.{lastSleepEval && lastSleep ? ` Terakhir: ${formatKey(lastSleep.date)}, ${formatDuration(lastSleepEval.minutes)}.` : ''}</p>
             )}
+            <Link to="/tidur" className="mt-3 inline-block text-sm text-primary hover:underline">Catat tidur</Link>
           </CardContent>
         </Card>
 
@@ -196,21 +207,31 @@ export default function DashboardPage() {
           <CardHeader>
             <div>
               <CardTitle>Drilling terakhir</CardTitle>
-              <CardDescription>Tiga sesi terbaru</CardDescription>
+              <CardDescription>
+                {drillSummary.sessions > 0 && drillSummary.accuracy !== null && drillSummary.avgSeconds !== null
+                  ? `${drillSummary.sessions} sesi · akurasi ${Math.round(drillSummary.accuracy)}% · ${Math.round(drillSummary.avgSeconds)} dtk/soal`
+                  : 'Tiga sesi terbaru'}
+              </CardDescription>
             </div>
             <BookOpenCheck className="h-5 w-5 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardContent>
             {recentDrills.length === 0 ? (
-              <EmptyState icon={BookOpenCheck} title="Belum ada sesi drilling" description="Sesi yang dicatat akan tampil di sini." />
+              <EmptyState icon={BookOpenCheck} title="Belum ada sesi drilling" description="Sesi yang dicatat di halaman Drilling akan tampil di sini." />
             ) : (
               <ul className="space-y-2 text-sm">
-                {recentDrills.map((d) => (
-                  <li key={d.id} className="flex justify-between gap-2">
-                    <span>{d.date} · {d.submateriIds.map((id) => SUBMATERI.find((s) => s.id === id)?.name ?? id).join(', ')}</span>
-                    <span className="tabular-nums text-muted-foreground">{d.correctCount}/{d.totalQuestions}</span>
-                  </li>
-                ))}
+                {recentDrills.map((d) => {
+                  const sec = secondsPerQuestion(d);
+                  return (
+                    <li key={d.id} className="flex justify-between gap-2">
+                      <span>
+                        {formatKey(d.date)} · {d.submateriId ? SUBMATERI.find((s) => s.id === d.submateriId)?.name ?? d.submateriId : `${d.category} campuran`}
+                        {isFastSession(d) && <Badge variant="success" className="ml-2" title={`Rata-rata ≤ ${FAST_SECONDS_PER_QUESTION} detik per soal`}>Cepat</Badge>}
+                      </span>
+                      <span className="tabular-nums text-muted-foreground">{d.correctCount}/{d.totalQuestions} · {Math.round(accuracyOf(d) ?? 0)}%{sec !== null ? ` · ${Math.round(sec)} dtk` : ''}</span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>
@@ -220,12 +241,12 @@ export default function DashboardPage() {
           <CardHeader>
             <div>
               <CardTitle>Submateri terlemah</CardTitle>
-              <CardDescription>Dihitung dari akurasi sesi drilling</CardDescription>
+              <CardDescription>Dari akurasi sesi satu submateri; dinilai setelah minimal 10 soal</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
             {weakest.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Belum ada data. Dari 21 submateri, tiga dengan akurasi terendah akan muncul di sini setelah sesi drilling tercatat.</p>
+              <p className="text-sm text-muted-foreground">Belum ada submateri yang cukup data. Tiga dengan akurasi terendah akan muncul di sini setelah masing-masing punya minimal 10 soal.</p>
             ) : (
               <ul className="grid gap-3 sm:grid-cols-3">
                 {weakest.map((w) => (
@@ -233,6 +254,7 @@ export default function DashboardPage() {
                     <p className="text-xs text-muted-foreground">{w.submateri.category}</p>
                     <p className="text-sm font-medium">{w.submateri.name}</p>
                     <p className="mt-1 text-lg font-semibold tabular-nums">{Math.round(w.accuracy)}%</p>
+                    <p className="text-xs text-muted-foreground">{w.questions} soal</p>
                   </li>
                 ))}
               </ul>

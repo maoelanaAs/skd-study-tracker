@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/common/ErrorState';
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const SchedulePage = lazy(() => import('@/pages/SchedulePage'));
 const RoadmapPage = lazy(() => import('@/pages/RoadmapPage'));
+const ChecklistPage = lazy(() => import('@/pages/ChecklistPage'));
 const DrillingPage = lazy(() => import('@/pages/DrillingPage'));
 const TryoutPage = lazy(() => import('@/pages/TryoutPage'));
 const ErrorLogPage = lazy(() => import('@/pages/ErrorLogPage'));
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/jadwal" element={<SchedulePage />} />
             <Route path="/roadmap" element={<RoadmapPage />} />
+            <Route path="/checklist" element={<ChecklistPage />} />
             <Route path="/drilling" element={<DrillingPage />} />
             <Route path="/tryout" element={<TryoutPage />} />
             <Route path="/error-log" element={<ErrorLogPage />} />
